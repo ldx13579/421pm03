@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>医生中心 - 宠物医院管理系统</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <nav class="navbar navbar-expand-lg">
+    <div class="container-fluid">
+      <a class="navbar-brand" href="home.html">
+        <span>👨‍⚕️</span> 医生中心
+      </a>
+      <div class="ms-auto">
+        <span class="navbar-text text-white me-3" id="userName">欢迎，医生</span>
+        <button class="btn btn-light btn-sm" onclick="logout()">退出登录</button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container-fluid">
+    <div class="row">
+      <div class="col-md-2 sidebar">
+        <ul class="nav flex-column">
+          <li class="nav-item">
+            <a class="nav-link active" href="#" onclick="showSection('profile')">
+              <span>👤</span> 个人信息
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" onclick="showSection('appointments')">
+              <span>📅</span> 预约列表
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" onclick="showSection('consultations')">
+              <span>💬</span> 咨询回复
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div class="col-md-10 main-content">
+        <div id="profileSection">
+          <h3 class="mb-4">个人信息</h3>
+          <div class="card">
+            <div class="card-body">
+              <form id="profileForm">
+                <div class="row">
+                  <div class="col-md-6 mb-3">
+                    <label class="form-label">用户名</label>
+                    <input type="text" class="form-control" id="profileUsername" disabled>
+                  </div>
+                  <div class="col-md-6 mb-3">
+                    <label class="form-label">姓名</label>
+                    <input type="text" class="form-control" id="profileName">
+                  </div>
+                  <div class="col-md-6 mb-3">
+                    <label class="form-label">电话</label>
+                    <input type="tel" class="form-control" id="profilePhone">
+                  </div>
+                  <div class="col-md-6 mb-3">
+                    <label class="form-label">邮箱</label>
+                    <input type="email" class="form-control" id="profileEmail">
+                  </div>
+                  <div class="col-md-6 mb-3">
+                    <label class="form-label">专业专长</label>
+                    <input type="text" class="form-control" id="profileSpecialty">
+                  </div>
+                  <div class="col-md-6 mb-3">
+                    <label class="form-label">新密码（不修改请留空）</label>
+                    <input type="password" class="form-control" id="profilePassword">
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary">保存修改</button>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <div id="appointmentsSection" style="display: none;">
+          <h3 class="mb-4">预约列表</h3>
+          <div class="card">
+            <div class="card-body">
+              <div class="table-responsive">
+                <table class="table table-hover">
+                  <thead>
+                    <tr>
+                      <th>宠主</th>
+                      <th>宠物</th>
+                      <th>预约日期</th>
+                      <th>预约时间</th>
+                      <th>预约原因</th>
+                      <th>状态</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="appointmentsTableBody">
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="consultationsSection" style="display: none;">
+          <h3 class="mb-4">咨询回复</h3>
+          <div class="card">
+            <div class="card-body">
+              <div id="consultationsList">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="replyModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">回复咨询</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="replyConsultationId">
+          <div class="mb-3">
+            <label class="form-label">宠主问题：</label>
+            <p class="text-muted" id="replyQuestion"></p>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">您的回复 *</label>
+            <textarea class="form-control" id="replyAnswer" rows="4" required></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+          <button type="button" class="btn btn-primary" onclick="submitReply()">发送回复</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="../js/common.js"></script>
+  <script>
+    const token = getToken();
+    if (!token || getRole() !== 'doctor') {
+      window.location.href = 'login.html';
+    }
+
+    const user = getUser();
+    document.getElementById('userName').textContent = `欢迎，${user.name || user.username}`;
+
+    async function loadProfile() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/doctor/profile`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          document.getElementById('profileUsername').value = data.data.username;
+          document.getElementById('profileName').value = data.data.name || '';
+          document.getElementById('profilePhone').value = data.data.phone || '';
+          document.getElementById('profileEmail').value = data.data.email || '';
+          document.getElementById('profileSpecialty').value = data.data.specialty || '';
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    document.getElementById('profileForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const formData = {
+        name: document.getElementById('profileName').value,
+        phone: document.getElementById('profilePhone').value,
+        email: document.getElementById('profileEmail').value,
+        specialty: document.getElementById('profileSpecialty').value
+      };
+      const password = document.getElementById('profilePassword').value;
+      if (password) {
+        formData.password = password;
+      }
+
+      try {
+        const response = await fetch(`${API_BASE_URL}/doctor/profile`, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(formData)
+        });
+        const data = await response.json();
+        if (data.success) {
+          showMessage('个人信息更新成功！');
+        } else {
+          showMessage(data.message, 'error');
+        }
+      } catch (error) {
+        showMessage('网络错误', 'error');
+      }
+    });
+
+    async function loadAppointments() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/doctor/appointments`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          const tbody = document.getElementById('appointmentsTableBody');
+          tbody.innerHTML = '';
+          data.data.forEach(apt => {
+            const statusClass = {
+              '待确认': 'bg-warning',
+              '已确认': 'bg-info',
+              '已完成': 'bg-success',
+              '已取消': 'bg-secondary'
+            }[apt.status] || 'bg-secondary';
+            tbody.innerHTML += `
+              <tr>
+                <td>${apt.owner?.name || apt.owner?.username || '-'}</td>
+                <td>${apt.pet?.name || '-'}</td>
+                <td>${apt.appointmentDate}</td>
+                <td>${apt.appointmentTime}</td>
+                <td>${apt.reason || '-'}</td>
+                <td><span class="badge ${statusClass}">${apt.status}</span></td>
+                <td>
+                  <select class="form-select form-select-sm" onchange="updateAppointmentStatus(${apt.id}, this.value)" style="width: 120px;">
+                    <option value="">更改状态</option>
+                    <option value="待确认" ${apt.status === '待确认' ? 'selected' : ''}>待确认</option>
+                    <option value="已确认" ${apt.status === '已确认' ? 'selected' : ''}>已确认</option>
+                    <option value="已完成" ${apt.status === '已完成' ? 'selected' : ''}>已完成</option>
+                    <option value="已取消" ${apt.status === '已取消' ? 'selected' : ''}>已取消</option>
+                  </select>
+                </td>
+              </tr>
+            `;
+          });
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    async function updateAppointmentStatus(id, status) {
+      if (!status) return;
+      try {
+        const response = await fetch(`${API_BASE_URL}/doctor/appointments/${id}/status`, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ status })
+        });
+        const data = await response.json();
+        if (data.success) {
+          showMessage('状态更新成功！');
+          loadAppointments();
+        } else {
+          showMessage(data.message, 'error');
+        }
+      } catch (error) {
+        showMessage('网络错误', 'error');
+      }
+    }
+
+    async function loadConsultations() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/doctor/consultations`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          const list = document.getElementById('consultationsList');
+          list.innerHTML = '';
+          data.data.forEach(c => {
+            const statusClass = c.status === '已回复' ? 'bg-success' : 'bg-warning';
+            list.innerHTML += `
+              <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                  <span>宠主：${c.owner?.name || c.owner?.username || '-'} | 宠物：${c.pet?.name || '-'}</span>
+                  <span class="badge ${statusClass}">${c.status}</span>
+                </div>
+                <div class="card-body">
+                  <p><strong>问题：</strong></p>
+                  <p class="text-muted">${c.question}</p>
+                  ${c.answer ? `
+                    <hr>
+                    <p><strong>我的回复：</strong></p>
+                    <p class="text-primary">${c.answer}</p>
+                  ` : `
+                    <button class="btn btn-primary btn-sm mt-2" onclick='openReplyModal(${JSON.stringify(c)})'>回复咨询</button>
+                  `}
+                  <p class="text-muted small mt-2">咨询时间：${formatDateTime(c.createdAt)}</p>
+                </div>
+              </div>
+            `;
+          });
+          if (data.data.length === 0) {
+            list.innerHTML = '<p class="text-muted text-center">暂无咨询</p>';
+          }
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    function openReplyModal(consultation) {
+      document.getElementById('replyConsultationId').value = consultation.id;
+      document.getElementById('replyQuestion').textContent = consultation.question;
+      document.getElementById('replyAnswer').value = '';
+      new bootstrap.Modal(document.getElementById('replyModal')).show();
+    }
+
+    async function submitReply() {
+      const consultationId = document.getElementById('replyConsultationId').value;
+      const answer = document.getElementById('replyAnswer').value;
+
+      if (!answer || answer.trim() === '') {
+        showMessage('请输入回复内容', 'error');
+        return;
+      }
+
+      try {
+        const response = await fetch(`${API_BASE_URL}/doctor/consultations/${consultationId}/reply`, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ answer })
+        });
+        const data = await response.json();
+        if (data.success) {
+          showMessage('回复成功！');
+          bootstrap.Modal.getInstance(document.getElementById('replyModal')).hide();
+          loadConsultations();
+        } else {
+          showMessage(data.message, 'error');
+        }
+      } catch (error) {
+        showMessage('网络错误', 'error');
+      }
+    }
+
+    function showSection(section) {
+      document.querySelectorAll('#profileSection, #appointmentsSection, #consultationsSection')
+        .forEach(el => el.style.display = 'none');
+      document.querySelectorAll('.sidebar .nav-link').forEach(el => el.classList.remove('active'));
+      
+      const sectionMap = {
+        'profile': 'profileSection',
+        'appointments': 'appointmentsSection',
+        'consultations': 'consultationsSection'
+      };
+      document.getElementById(sectionMap[section]).style.display = 'block';
+      
+      event.target.closest('.nav-link')?.classList.add('active');
+
+      if (section === 'appointments') loadAppointments();
+      if (section === 'consultations') loadConsultations();
+    }
+
+    function logout() {
+      clearAuth();
+      window.location.href = 'login.html';
+    }
+
+    loadProfile();
+  </script>
+</body>
+</html>
