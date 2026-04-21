@@ -4,6 +4,14 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { Owner, Pet, Appointment, Consultation, Doctor } = require('../models');
 const authMiddleware = require('../middleware/auth');
+const { 
+  validatePassword, 
+  validateUsername, 
+  validateEmail, 
+  validatePhone,
+  ErrorCodes,
+  sendErrorResponse
+} = require('../utils/validators');
 
 router.post('/register', async (req, res) => {
   try {
@@ -12,14 +20,56 @@ router.post('/register', async (req, res) => {
     if (!username || !password) {
       return res.status(400).json({
         success: false,
+        code: ErrorCodes.VALIDATION_ERROR,
         message: '用户名和密码不能为空'
       });
+    }
+
+    const usernameValidation = validateUsername(username);
+    if (!usernameValidation.valid) {
+      return res.status(400).json({
+        success: false,
+        code: ErrorCodes.VALIDATION_ERROR,
+        message: usernameValidation.errors.join('; ')
+      });
+    }
+
+    const passwordValidation = validatePassword(password);
+    if (!passwordValidation.valid) {
+      return res.status(400).json({
+        success: false,
+        code: ErrorCodes.PASSWORD_WEAK,
+        message: passwordValidation.errors.join('; ')
+      });
+    }
+
+    if (email) {
+      const emailValidation = validateEmail(email);
+      if (!emailValidation.valid) {
+        return res.status(400).json({
+          success: false,
+          code: ErrorCodes.VALIDATION_ERROR,
+          message: emailValidation.errors.join('; ')
+        });
+      }
+    }
+
+    if (phone) {
+      const phoneValidation = validatePhone(phone);
+      if (!phoneValidation.valid) {
+        return res.status(400).json({
+          success: false,
+          code: ErrorCodes.VALIDATION_ERROR,
+          message: phoneValidation.errors.join('; ')
+        });
+      }
     }
 
     const existingOwner = await Owner.findOne({ where: { username } });
     if (existingOwner) {
       return res.status(400).json({
         success: false,
+        code: ErrorCodes.DUPLICATE_ERROR,
         message: '用户名已存在'
       });
     }
@@ -46,10 +96,7 @@ router.post('/register', async (req, res) => {
     });
   } catch (error) {
     console.error('注册错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -60,6 +107,7 @@ router.post('/login', async (req, res) => {
     if (!username || !password) {
       return res.status(400).json({
         success: false,
+        code: ErrorCodes.VALIDATION_ERROR,
         message: '用户名和密码不能为空'
       });
     }
@@ -68,6 +116,7 @@ router.post('/login', async (req, res) => {
     if (!owner) {
       return res.status(404).json({
         success: false,
+        code: ErrorCodes.NOT_FOUND,
         message: '用户不存在'
       });
     }
@@ -76,6 +125,7 @@ router.post('/login', async (req, res) => {
     if (!isMatch) {
       return res.status(400).json({
         success: false,
+        code: ErrorCodes.AUTHENTICATION_ERROR,
         message: '密码错误'
       });
     }
@@ -102,10 +152,7 @@ router.post('/login', async (req, res) => {
     });
   } catch (error) {
     console.error('登录错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -135,10 +182,7 @@ router.get('/profile', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('获取个人信息错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -147,6 +191,7 @@ router.put('/profile', authMiddleware, async (req, res) => {
     if (req.user.role !== 'owner') {
       return res.status(403).json({
         success: false,
+        code: ErrorCodes.AUTHORIZATION_ERROR,
         message: '权限不足'
       });
     }
@@ -157,12 +202,44 @@ router.put('/profile', authMiddleware, async (req, res) => {
     if (!owner) {
       return res.status(404).json({
         success: false,
+        code: ErrorCodes.NOT_FOUND,
         message: '用户不存在'
       });
     }
 
     const updateData = { name, phone, email };
+    
+    if (email) {
+      const emailValidation = validateEmail(email);
+      if (!emailValidation.valid) {
+        return res.status(400).json({
+          success: false,
+          code: ErrorCodes.VALIDATION_ERROR,
+          message: emailValidation.errors.join('; ')
+        });
+      }
+    }
+
+    if (phone) {
+      const phoneValidation = validatePhone(phone);
+      if (!phoneValidation.valid) {
+        return res.status(400).json({
+          success: false,
+          code: ErrorCodes.VALIDATION_ERROR,
+          message: phoneValidation.errors.join('; ')
+        });
+      }
+    }
+
     if (password) {
+      const passwordValidation = validatePassword(password);
+      if (!passwordValidation.valid) {
+        return res.status(400).json({
+          success: false,
+          code: ErrorCodes.PASSWORD_WEAK,
+          message: passwordValidation.errors.join('; ')
+        });
+      }
       updateData.password = await bcrypt.hash(password, 10);
     }
 
@@ -179,10 +256,7 @@ router.put('/profile', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('更新个人信息错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -206,10 +280,7 @@ router.get('/pets', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('获取宠物列表错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -247,10 +318,7 @@ router.post('/pets', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('添加宠物错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -286,10 +354,7 @@ router.put('/pets/:id', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('更新宠物错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -322,10 +387,7 @@ router.delete('/pets/:id', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('删除宠物错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -349,10 +411,7 @@ router.get('/doctors', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('获取医生列表错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -380,10 +439,7 @@ router.get('/appointments', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('获取预约列表错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -439,10 +495,7 @@ router.post('/appointments', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('创建预约错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -470,10 +523,7 @@ router.get('/consultations', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('获取咨询列表错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -527,10 +577,7 @@ router.post('/consultations', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('创建咨询错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 

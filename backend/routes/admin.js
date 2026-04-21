@@ -2,8 +2,12 @@ const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { Admin, Owner, Doctor, Pet, Appointment, Consultation } = require('../models');
+const { sequelize, Admin, Owner, Doctor, Pet, Appointment, Consultation } = require('../models');
 const authMiddleware = require('../middleware/auth');
+const { 
+  ErrorCodes,
+  sendErrorResponse
+} = require('../utils/validators');
 
 router.post('/login', async (req, res) => {
   try {
@@ -12,6 +16,7 @@ router.post('/login', async (req, res) => {
     if (!username || !password) {
       return res.status(400).json({
         success: false,
+        code: ErrorCodes.VALIDATION_ERROR,
         message: '用户名和密码不能为空'
       });
     }
@@ -20,6 +25,7 @@ router.post('/login', async (req, res) => {
     if (!admin) {
       return res.status(404).json({
         success: false,
+        code: ErrorCodes.NOT_FOUND,
         message: '管理员不存在'
       });
     }
@@ -28,6 +34,7 @@ router.post('/login', async (req, res) => {
     if (!isMatch) {
       return res.status(400).json({
         success: false,
+        code: ErrorCodes.AUTHENTICATION_ERROR,
         message: '密码错误'
       });
     }
@@ -52,10 +59,7 @@ router.post('/login', async (req, res) => {
     });
   } catch (error) {
     console.error('登录错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -85,10 +89,7 @@ router.get('/profile', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('获取个人信息错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -119,10 +120,7 @@ router.get('/stats', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('获取统计数据错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -147,47 +145,50 @@ router.get('/owners', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('获取宠主列表错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
 router.delete('/owners/:id', authMiddleware, async (req, res) => {
+  const transaction = await sequelize.transaction();
+  
   try {
     if (req.user.role !== 'admin') {
+      await transaction.rollback();
       return res.status(403).json({
         success: false,
+        code: ErrorCodes.AUTHORIZATION_ERROR,
         message: '权限不足'
       });
     }
 
     const { id } = req.params;
-    const owner = await Owner.findByPk(id);
+    const owner = await Owner.findByPk(id, { transaction });
 
     if (!owner) {
+      await transaction.rollback();
       return res.status(404).json({
         success: false,
+        code: ErrorCodes.NOT_FOUND,
         message: '宠主不存在'
       });
     }
 
-    await Pet.destroy({ where: { ownerId: id } });
-    await Appointment.destroy({ where: { ownerId: id } });
-    await Consultation.destroy({ where: { ownerId: id } });
-    await owner.destroy();
+    await Appointment.destroy({ where: { ownerId: id }, transaction });
+    await Consultation.destroy({ where: { ownerId: id }, transaction });
+    await Pet.destroy({ where: { ownerId: id }, transaction });
+    await owner.destroy({ transaction });
+
+    await transaction.commit();
 
     res.json({
       success: true,
       message: '宠主删除成功'
     });
   } catch (error) {
+    await transaction.rollback();
     console.error('删除宠主错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -211,46 +212,49 @@ router.get('/doctors', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('获取医生列表错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
 router.delete('/doctors/:id', authMiddleware, async (req, res) => {
+  const transaction = await sequelize.transaction();
+  
   try {
     if (req.user.role !== 'admin') {
+      await transaction.rollback();
       return res.status(403).json({
         success: false,
+        code: ErrorCodes.AUTHORIZATION_ERROR,
         message: '权限不足'
       });
     }
 
     const { id } = req.params;
-    const doctor = await Doctor.findByPk(id);
+    const doctor = await Doctor.findByPk(id, { transaction });
 
     if (!doctor) {
+      await transaction.rollback();
       return res.status(404).json({
         success: false,
+        code: ErrorCodes.NOT_FOUND,
         message: '医生不存在'
       });
     }
 
-    await Appointment.destroy({ where: { doctorId: id } });
-    await Consultation.destroy({ where: { doctorId: id } });
-    await doctor.destroy();
+    await Appointment.destroy({ where: { doctorId: id }, transaction });
+    await Consultation.destroy({ where: { doctorId: id }, transaction });
+    await doctor.destroy({ transaction });
+
+    await transaction.commit();
 
     res.json({
       success: true,
       message: '医生删除成功'
     });
   } catch (error) {
+    await transaction.rollback();
     console.error('删除医生错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -274,46 +278,49 @@ router.get('/pets', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('获取宠物列表错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
 router.delete('/pets/:id', authMiddleware, async (req, res) => {
+  const transaction = await sequelize.transaction();
+  
   try {
     if (req.user.role !== 'admin') {
+      await transaction.rollback();
       return res.status(403).json({
         success: false,
+        code: ErrorCodes.AUTHORIZATION_ERROR,
         message: '权限不足'
       });
     }
 
     const { id } = req.params;
-    const pet = await Pet.findByPk(id);
+    const pet = await Pet.findByPk(id, { transaction });
 
     if (!pet) {
+      await transaction.rollback();
       return res.status(404).json({
         success: false,
+        code: ErrorCodes.NOT_FOUND,
         message: '宠物不存在'
       });
     }
 
-    await Appointment.destroy({ where: { petId: id } });
-    await Consultation.destroy({ where: { petId: id } });
-    await pet.destroy();
+    await Appointment.destroy({ where: { petId: id }, transaction });
+    await Consultation.destroy({ where: { petId: id }, transaction });
+    await pet.destroy({ transaction });
+
+    await transaction.commit();
 
     res.json({
       success: true,
       message: '宠物删除成功'
     });
   } catch (error) {
+    await transaction.rollback();
     console.error('删除宠物错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -341,10 +348,7 @@ router.get('/appointments', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('获取预约列表错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
@@ -372,10 +376,7 @@ router.get('/consultations', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('获取咨询列表错误:', error);
-    res.status(500).json({
-      success: false,
-      message: '服务器错误'
-    });
+    sendErrorResponse(res, error);
   }
 });
 
