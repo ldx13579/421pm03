@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>宠主中心 - 宠物医院管理系统</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <nav class="navbar navbar-expand-lg">
+    <div class="container-fluid">
+      <a class="navbar-brand" href="home.html">
+        <span>🐾</span> 宠主中心
+      </a>
+      <div class="ms-auto">
+        <span class="navbar-text text-white me-3" id="userName">欢迎，宠主</span>
+        <button class="btn btn-light btn-sm" onclick="logout()">退出登录</button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container-fluid">
+    <div class="row">
+      <div class="col-md-2 sidebar">
+        <ul class="nav flex-column">
+          <li class="nav-item">
+            <a class="nav-link active" href="#" onclick="showSection('profile')">
+              <span>👤</span> 个人信息
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" onclick="showSection('pets')">
+              <span>🐕</span> 宠物管理
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" onclick="showSection('appointments')">
+              <span>📅</span> 预约管理
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" onclick="showSection('consultations')">
+              <span>💬</span> 咨询回复
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div class="col-md-10 main-content">
+        <div id="profileSection">
+          <h3 class="mb-4">个人信息</h3>
+          <div class="card">
+            <div class="card-body">
+              <form id="profileForm">
+                <div class="row">
+                  <div class="col-md-6 mb-3">
+                    <label class="form-label">用户名</label>
+                    <input type="text" class="form-control" id="profileUsername" disabled>
+                  </div>
+                  <div class="col-md-6 mb-3">
+                    <label class="form-label">姓名</label>
+                    <input type="text" class="form-control" id="profileName">
+                  </div>
+                  <div class="col-md-6 mb-3">
+                    <label class="form-label">电话</label>
+                    <input type="tel" class="form-control" id="profilePhone">
+                  </div>
+                  <div class="col-md-6 mb-3">
+                    <label class="form-label">邮箱</label>
+                    <input type="email" class="form-control" id="profileEmail">
+                  </div>
+                  <div class="col-md-6 mb-3">
+                    <label class="form-label">新密码（不修改请留空）</label>
+                    <input type="password" class="form-control" id="profilePassword">
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary">保存修改</button>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <div id="petsSection" style="display: none;">
+          <div class="d-flex justify-content-between align-items-center mb-4">
+            <h3>宠物管理</h3>
+            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addPetModal">
+              + 添加宠物
+            </button>
+          </div>
+          <div class="card">
+            <div class="card-body">
+              <div class="table-responsive">
+                <table class="table table-hover">
+                  <thead>
+                    <tr>
+                      <th>宠物名称</th>
+                      <th>品种</th>
+                      <th>年龄</th>
+                      <th>性别</th>
+                      <th>疫苗情况</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="petsTableBody">
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="appointmentsSection" style="display: none;">
+          <div class="d-flex justify-content-between align-items-center mb-4">
+            <h3>预约管理</h3>
+            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addAppointmentModal">
+              + 新建预约
+            </button>
+          </div>
+          <div class="card">
+            <div class="card-body">
+              <div class="table-responsive">
+                <table class="table table-hover">
+                  <thead>
+                    <tr>
+                      <th>宠物</th>
+                      <th>医生</th>
+                      <th>预约日期</th>
+                      <th>预约时间</th>
+                      <th>预约原因</th>
+                      <th>状态</th>
+                    </tr>
+                  </thead>
+                  <tbody id="appointmentsTableBody">
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="consultationsSection" style="display: none;">
+          <div class="d-flex justify-content-between align-items-center mb-4">
+            <h3>咨询回复</h3>
+            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addConsultationModal">
+              + 提交咨询
+            </button>
+          </div>
+          <div class="card">
+            <div class="card-body">
+              <div id="consultationsList">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="addPetModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">添加宠物</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <form id="addPetForm">
+            <div class="mb-3">
+              <label class="form-label">宠物名称 *</label>
+              <input type="text" class="form-control" id="petName" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">品种</label>
+              <input type="text" class="form-control" id="petBreed">
+            </div>
+            <div class="mb-3">
+              <label class="form-label">年龄（岁）</label>
+              <input type="number" class="form-control" id="petAge" min="0">
+            </div>
+            <div class="mb-3">
+              <label class="form-label">性别</label>
+              <select class="form-select" id="petGender">
+                <option value="未知">未知</option>
+                <option value="公">公</option>
+                <option value="母">母</option>
+              </select>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">疫苗情况</label>
+              <textarea class="form-control" id="petVaccineStatus" rows="2"></textarea>
+            </div>
+          </form>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+          <button type="button" class="btn btn-primary" onclick="addPet()">保存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="editPetModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">编辑宠物</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <form id="editPetForm">
+            <input type="hidden" id="editPetId">
+            <div class="mb-3">
+              <label class="form-label">宠物名称 *</label>
+              <input type="text" class="form-control" id="editPetName" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">品种</label>
+              <input type="text" class="form-control" id="editPetBreed">
+            </div>
+            <div class="mb-3">
+              <label class="form-label">年龄（岁）</label>
+              <input type="number" class="form-control" id="editPetAge" min="0">
+            </div>
+            <div class="mb-3">
+              <label class="form-label">性别</label>
+              <select class="form-select" id="editPetGender">
+                <option value="未知">未知</option>
+                <option value="公">公</option>
+                <option value="母">母</option>
+              </select>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">疫苗情况</label>
+              <textarea class="form-control" id="editPetVaccineStatus" rows="2"></textarea>
+            </div>
+          </form>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+          <button type="button" class="btn btn-primary" onclick="updatePet()">保存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="addAppointmentModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">新建预约</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <form id="addAppointmentForm">
+            <div class="mb-3">
+              <label class="form-label">选择宠物 *</label>
+              <select class="form-select" id="appointmentPetId" required>
+                <option value="">请先添加宠物</option>
+              </select>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">选择医生 *</label>
+              <select class="form-select" id="appointmentDoctorId" required>
+                <option value="">请选择医生</option>
+              </select>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">预约日期 *</label>
+              <input type="date" class="form-control" id="appointmentDate" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">预约时间 *</label>
+              <input type="time" class="form-control" id="appointmentTime" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">预约原因</label>
+              <textarea class="form-control" id="appointmentReason" rows="2"></textarea>
+            </div>
+          </form>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+          <button type="button" class="btn btn-primary" onclick="addAppointment()">提交预约</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="addConsultationModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">提交咨询</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <form id="addConsultationForm">
+            <div class="mb-3">
+              <label class="form-label">选择宠物 *</label>
+              <select class="form-select" id="consultationPetId" required>
+                <option value="">请先添加宠物</option>
+              </select>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">选择医生 *</label>
+              <select class="form-select" id="consultationDoctorId" required>
+                <option value="">请选择医生</option>
+              </select>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">咨询问题 *</label>
+              <textarea class="form-control" id="consultationQuestion" rows="4" required></textarea>
+            </div>
+          </form>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+          <button type="button" class="btn btn-primary" onclick="addConsultation()">提交咨询</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="../js/common.js"></script>
+  <script>
+    const token = getToken();
+    if (!token || getRole() !== 'owner') {
+      window.location.href = 'login.html';
+    }
+
+    const user = getUser();
+    document.getElementById('userName').textContent = `欢迎，${user.name || user.username}`;
+
+    async function loadProfile() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/owner/profile`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          document.getElementById('profileUsername').value = data.data.username;
+          document.getElementById('profileName').value = data.data.name || '';
+          document.getElementById('profilePhone').value = data.data.phone || '';
+          document.getElementById('profileEmail').value = data.data.email || '';
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    document.getElementById('profileForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const formData = {
+        name: document.getElementById('profileName').value,
+        phone: document.getElementById('profilePhone').value,
+        email: document.getElementById('profileEmail').value
+      };
+      const password = document.getElementById('profilePassword').value;
+      if (password) {
+        formData.password = password;
+      }
+
+      try {
+        const response = await fetch(`${API_BASE_URL}/owner/profile`, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(formData)
+        });
+        const data = await response.json();
+        if (data.success) {
+          showMessage('个人信息更新成功！');
+        } else {
+          showMessage(data.message, 'error');
+        }
+      } catch (error) {
+        showMessage('网络错误', 'error');
+      }
+    });
+
+    async function loadPets() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/owner/pets`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          const tbody = document.getElementById('petsTableBody');
+          tbody.innerHTML = '';
+          data.data.forEach(pet => {
+            tbody.innerHTML += `
+              <tr>
+                <td>${pet.name}</td>
+                <td>${pet.breed || '-'}</td>
+                <td>${pet.age || '-'}</td>
+                <td>${pet.gender}</td>
+                <td>${pet.vaccineStatus || '-'}</td>
+                <td>
+                  <button class="btn btn-sm btn-primary" onclick='editPet(${JSON.stringify(pet)})'>编辑</button>
+                  <button class="btn btn-sm btn-danger" onclick="deletePet(${pet.id})">删除</button>
+                </td>
+              </tr>
+            `;
+          });
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    async function addPet() {
+      const formData = {
+        name: document.getElementById('petName').value,
+        breed: document.getElementById('petBreed').value,
+        age: document.getElementById('petAge').value,
+        gender: document.getElementById('petGender').value,
+        vaccineStatus: document.getElementById('petVaccineStatus').value
+      };
+
+      try {
+        const response = await fetch(`${API_BASE_URL}/owner/pets`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(formData)
+        });
+        const data = await response.json();
+        if (data.success) {
+          showMessage('宠物添加成功！');
+          bootstrap.Modal.getInstance(document.getElementById('addPetModal')).hide();
+          document.getElementById('addPetForm').reset();
+          loadPets();
+          loadPetsForSelect();
+        } else {
+          showMessage(data.message, 'error');
+        }
+      } catch (error) {
+        showMessage('网络错误', 'error');
+      }
+    }
+
+    function editPet(pet) {
+      document.getElementById('editPetId').value = pet.id;
+      document.getElementById('editPetName').value = pet.name;
+      document.getElementById('editPetBreed').value = pet.breed || '';
+      document.getElementById('editPetAge').value = pet.age || '';
+      document.getElementById('editPetGender').value = pet.gender;
+      document.getElementById('editPetVaccineStatus').value = pet.vaccineStatus || '';
+      new bootstrap.Modal(document.getElementById('editPetModal')).show();
+    }
+
+    async function updatePet() {
+      const formData = {
+        name: document.getElementById('editPetName').value,
+        breed: document.getElementById('editPetBreed').value,
+        age: document.getElementById('editPetAge').value,
+        gender: document.getElementById('editPetGender').value,
+        vaccineStatus: document.getElementById('editPetVaccineStatus').value
+      };
+      const petId = document.getElementById('editPetId').value;
+
+      try {
+        const response = await fetch(`${API_BASE_URL}/owner/pets/${petId}`, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(formData)
+        });
+        const data = await response.json();
+        if (data.success) {
+          showMessage('宠物信息更新成功！');
+          bootstrap.Modal.getInstance(document.getElementById('editPetModal')).hide();
+          loadPets();
+        } else {
+          showMessage(data.message, 'error');
+        }
+      } catch (error) {
+        showMessage('网络错误', 'error');
+      }
+    }
+
+    async function deletePet(id) {
+      if (!confirm('确定要删除这个宠物吗？')) return;
+      try {
+        const response = await fetch(`${API_BASE_URL}/owner/pets/${id}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          showMessage('宠物删除成功！');
+          loadPets();
+          loadPetsForSelect();
+        } else {
+          showMessage(data.message, 'error');
+        }
+      } catch (error) {
+        showMessage('网络错误', 'error');
+      }
+    }
+
+    async function loadAppointments() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/owner/appointments`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          const tbody = document.getElementById('appointmentsTableBody');
+          tbody.innerHTML = '';
+          data.data.forEach(apt => {
+            const statusClass = {
+              '待确认': 'bg-warning',
+              '已确认': 'bg-info',
+              '已完成': 'bg-success',
+              '已取消': 'bg-secondary'
+            }[apt.status] || 'bg-secondary';
+            tbody.innerHTML += `
+              <tr>
+                <td>${apt.pet?.name || '-'}</td>
+                <td>${apt.doctor?.name || apt.doctor?.username || '-'}</td>
+                <td>${apt.appointmentDate}</td>
+                <td>${apt.appointmentTime}</td>
+                <td>${apt.reason || '-'}</td>
+                <td><span class="badge ${statusClass}">${apt.status}</span></td>
+              </tr>
+            `;
+          });
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    async function loadConsultations() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/owner/consultations`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          const list = document.getElementById('consultationsList');
+          list.innerHTML = '';
+          data.data.forEach(c => {
+            const statusClass = c.status === '已回复' ? 'bg-success' : 'bg-warning';
+            list.innerHTML += `
+              <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                  <span>咨询医生：${c.doctor?.name || c.doctor?.username || '-'} | 宠物：${c.pet?.name || '-'}</span>
+                  <span class="badge ${statusClass}">${c.status}</span>
+                </div>
+                <div class="card-body">
+                  <p><strong>问题：</strong></p>
+                  <p class="text-muted">${c.question}</p>
+                  ${c.answer ? `
+                    <hr>
+                    <p><strong>医生回复：</strong></p>
+                    <p class="text-primary">${c.answer}</p>
+                  ` : '<p class="text-muted"><em>等待医生回复...</em></p>'}
+                  <p class="text-muted small mt-2">咨询时间：${formatDateTime(c.createdAt)}</p>
+                </div>
+              </div>
+            `;
+          });
+          if (data.data.length === 0) {
+            list.innerHTML = '<p class="text-muted text-center">暂无咨询记录</p>';
+          }
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    async function loadDoctorsForSelect() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/owner/doctors`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          const appointmentSelect = document.getElementById('appointmentDoctorId');
+          const consultationSelect = document.getElementById('consultationDoctorId');
+          appointmentSelect.innerHTML = '<option value="">请选择医生</option>';
+          consultationSelect.innerHTML = '<option value="">请选择医生</option>';
+          data.data.forEach(doctor => {
+            const text = doctor.name ? `${doctor.name} - ${doctor.specialty || '医生'}` : doctor.username;
+            appointmentSelect.innerHTML += `<option value="${doctor.id}">${text}</option>`;
+            consultationSelect.innerHTML += `<option value="${doctor.id}">${text}</option>`;
+          });
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    async function loadPetsForSelect() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/owner/pets`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          const appointmentSelect = document.getElementById('appointmentPetId');
+          const consultationSelect = document.getElementById('consultationPetId');
+          if (data.data.length === 0) {
+            appointmentSelect.innerHTML = '<option value="">请先添加宠物</option>';
+            consultationSelect.innerHTML = '<option value="">请先添加宠物</option>';
+          } else {
+            appointmentSelect.innerHTML = '<option value="">请选择宠物</option>';
+            consultationSelect.innerHTML = '<option value="">请选择宠物</option>';
+            data.data.forEach(pet => {
+              appointmentSelect.innerHTML += `<option value="${pet.id}">${pet.name}</option>`;
+              consultationSelect.innerHTML += `<option value="${pet.id}">${pet.name}</option>`;
+            });
+          }
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    async function addAppointment() {
+      const formData = {
+        petId: parseInt(document.getElementById('appointmentPetId').value),
+        doctorId: parseInt(document.getElementById('appointmentDoctorId').value),
+        appointmentDate: document.getElementById('appointmentDate').value,
+        appointmentTime: document.getElementById('appointmentTime').value,
+        reason: document.getElementById('appointmentReason').value
+      };
+
+      if (!formData.petId || !formData.doctorId || !formData.appointmentDate || !formData.appointmentTime) {
+        showMessage('请填写完整的预约信息', 'error');
+        return;
+      }
+
+      try {
+        const response = await fetch(`${API_BASE_URL}/owner/appointments`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(formData)
+        });
+        const data = await response.json();
+        if (data.success) {
+          showMessage('预约提交成功！');
+          bootstrap.Modal.getInstance(document.getElementById('addAppointmentModal')).hide();
+          document.getElementById('addAppointmentForm').reset();
+          loadAppointments();
+        } else {
+          showMessage(data.message, 'error');
+        }
+      } catch (error) {
+        showMessage('网络错误', 'error');
+      }
+    }
+
+    async function addConsultation() {
+      const formData = {
+        petId: parseInt(document.getElementById('consultationPetId').value),
+        doctorId: parseInt(document.getElementById('consultationDoctorId').value),
+        question: document.getElementById('consultationQuestion').value
+      };
+
+      if (!formData.petId || !formData.doctorId || !formData.question) {
+        showMessage('请填写完整的咨询信息', 'error');
+        return;
+      }
+
+      try {
+        const response = await fetch(`${API_BASE_URL}/owner/consultations`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(formData)
+        });
+        const data = await response.json();
+        if (data.success) {
+          showMessage('咨询提交成功！');
+          bootstrap.Modal.getInstance(document.getElementById('addConsultationModal')).hide();
+          document.getElementById('addConsultationForm').reset();
+          loadConsultations();
+        } else {
+          showMessage(data.message, 'error');
+        }
+      } catch (error) {
+        showMessage('网络错误', 'error');
+      }
+    }
+
+    function showSection(section) {
+      document.querySelectorAll('#profileSection, #petsSection, #appointmentsSection, #consultationsSection')
+        .forEach(el => el.style.display = 'none');
+      document.querySelectorAll('.sidebar .nav-link').forEach(el => el.classList.remove('active'));
+      
+      const sectionMap = {
+        'profile': 'profileSection',
+        'pets': 'petsSection',
+        'appointments': 'appointmentsSection',
+        'consultations': 'consultationsSection'
+      };
+      document.getElementById(sectionMap[section]).style.display = 'block';
+      
+      event.target.closest('.nav-link')?.classList.add('active');
+
+      if (section === 'pets') loadPets();
+      if (section === 'appointments') loadAppointments();
+      if (section === 'consultations') loadConsultations();
+    }
+
+    function logout() {
+      clearAuth();
+      window.location.href = 'login.html';
+    }
+
+    loadProfile();
+    loadPets();
+    loadDoctorsForSelect();
+    loadPetsForSelect();
+
+    document.getElementById('addPetModal').addEventListener('hidden.bs.modal', () => {
+      document.getElementById('addPetForm').reset();
+    });
+  </script>
+</body>
+</html>
