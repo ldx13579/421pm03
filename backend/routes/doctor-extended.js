@@ -1,7 +1,10 @@
 const express = require('express');
 const router = express.Router();
-const { sequelize, MedicalRecord, Prescription, Appointment, Owner, Doctor, Pet, TimeSlot } = require('../models');
+const { Op } = require('sequelize');
+const { sequelize, MedicalRecord, Prescription, PrescriptionItem, Appointment, Owner, Doctor, Pet, TimeSlot, NotificationLog } = require('../models');
 const authMiddleware = require('../middleware/auth');
+const { validatePetAndOwner, PermissionError, NotFoundError } = require('../middleware/permission');
+const { filterSensitiveWords, containsSensitiveWords, getSensitiveWords } = require('../utils/sensitiveWords');
 const { ErrorCodes, sendErrorResponse } = require('../utils/validators');
 
 // 电子病历管理 - 医生端
@@ -10,11 +13,7 @@ const { ErrorCodes, sendErrorResponse } = require('../utils/validators');
 router.get('/medical-records', authMiddleware, async (req, res) => {
   try {
     if (req.user.role !== 'doctor') {
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
+      return res.status(403).json(PermissionError('权限不足'));
     }
 
     const { page = 1, pageSize = 10, petId, ownerId, status } = req.query;
@@ -56,11 +55,7 @@ router.get('/medical-records', authMiddleware, async (req, res) => {
 router.get('/medical-records/:id', authMiddleware, async (req, res) => {
   try {
     if (req.user.role !== 'doctor') {
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
+      return res.status(403).json(PermissionError('权限不足'));
     }
 
     const { id } = req.params;
@@ -70,16 +65,16 @@ router.get('/medical-records/:id', authMiddleware, async (req, res) => {
         { model: Pet, as: 'pet' },
         { model: Owner, as: 'owner', attributes: ['id', 'name', 'phone', 'email'] },
         { model: Appointment, as: 'appointment' },
-        { model: Prescription, as: 'prescriptions' }
+        { 
+          model: Prescription, 
+          as: 'prescriptions',
+          include: [{ model: PrescriptionItem, as: 'items' }]
+        }
       ]
     });
 
     if (!record) {
-      return res.status(404).json({
-        success: false,
-        code: ErrorCodes.NOT_FOUND,
-        message: '病历不存在'
-      });
+      return res.status(404).json(NotFoundError('病历不存在'));
     }
 
     res.json({
@@ -99,11 +94,7 @@ router.post('/medical-records', authMiddleware, async (req, res) => {
   try {
     if (req.user.role !== 'doctor') {
       await transaction.rollback();
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
+      return res.status(403).json(PermissionError('权限不足'));
     }
 
     const {
@@ -133,6 +124,29 @@ router.post('/medical-records', authMiddleware, async (req, res) => {
       });
     }
 
+    const validationResult = await validatePetAndOwner(petId, ownerId);
+    if (!validationResult.valid) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        code: ErrorCodes.VALIDATION_ERROR,
+        message: validationResult.error
+      });
+    }
+
+    const textFields = { chiefComplaint, presentIllness, physicalExam, diagnosis, diagnosisDetails, treatmentPlan, notes };
+    for (const [key, value] of Object.entries(textFields)) {
+      if (value && containsSensitiveWords(value)) {
+        await transaction.rollback();
+        const sensitiveWords = getSensitiveWords(value);
+        return res.status(400).json({
+          success: false,
+          code: 'CONTENT_VIOLATION',
+          message: `内容包含敏感词: ${sensitiveWords.join(', ')}`
+        });
+      }
+    }
+
     const record = await MedicalRecord.create({
       appointmentId,
       doctorId: req.user.id,
@@ -140,41 +154,97 @@ router.post('/medical-records', authMiddleware, async (req, res) => {
       ownerId,
       recordDate: recordDate || new Date().toISOString().slice(0, 10),
       recordTime,
-      chiefComplaint,
-      presentIllness,
-      physicalExam,
-      diagnosis,
-      diagnosisDetails,
-      treatmentPlan,
+      chiefComplaint: chiefComplaint ? filterSensitiveWords(chiefComplaint) : null,
+      presentIllness: presentIllness ? filterSensitiveWords(presentIllness) : null,
+      physicalExam: physicalExam ? filterSensitiveWords(physicalExam) : null,
+      diagnosis: diagnosis ? filterSensitiveWords(diagnosis) : null,
+      diagnosisDetails: diagnosisDetails ? filterSensitiveWords(diagnosisDetails) : null,
+      treatmentPlan: treatmentPlan ? filterSensitiveWords(treatmentPlan) : null,
       totalCost: totalCost || 0,
       costDetails,
-      notes,
+      notes: notes ? filterSensitiveWords(notes) : null,
       status: '已确认'
     }, { transaction });
 
     if (medications && medications.length > 0) {
-      const totalAmount = medications.reduce((sum, m) => sum + (m.price || 0) * (m.quantity || 1), 0);
+      const validMedications = medications.filter(m => m.drugName && m.drugName.trim());
       
-      await Prescription.create({
-        medicalRecordId: record.id,
-        appointmentId,
-        ownerId,
-        doctorId: req.user.id,
-        petId,
-        prescriptionDate: recordDate || new Date().toISOString().slice(0, 10),
-        diagnosis,
-        medications: JSON.stringify(medications),
-        totalAmount,
-        status: '已开立'
-      }, { transaction });
+      if (validMedications.length > 0) {
+        for (const med of validMedications) {
+          if (med.drugName && containsSensitiveWords(med.drugName)) {
+            await transaction.rollback();
+            return res.status(400).json({
+              success: false,
+              code: 'CONTENT_VIOLATION',
+              message: `药品名称包含敏感词: ${med.drugName}`
+            });
+          }
+        }
+
+        const totalAmount = validMedications.reduce((sum, m) => 
+          sum + (parseFloat(m.unitPrice) || 0) * (parseFloat(m.quantity) || 1), 0
+        );
+        
+        const prescription = await Prescription.create({
+          medicalRecordId: record.id,
+          appointmentId,
+          ownerId,
+          doctorId: req.user.id,
+          petId,
+          prescriptionDate: recordDate || new Date().toISOString().slice(0, 10),
+          diagnosis: diagnosis ? filterSensitiveWords(diagnosis) : null,
+          medications: JSON.stringify(validMedications),
+          totalAmount,
+          status: '已开立'
+        }, { transaction });
+
+        for (let i = 0; i < validMedications.length; i++) {
+          const med = validMedications[i];
+          const unitPrice = parseFloat(med.unitPrice) || 0;
+          const quantity = parseFloat(med.quantity) || 1;
+          
+          await PrescriptionItem.create({
+            prescriptionId: prescription.id,
+            drugName: med.drugName,
+            drugCode: med.drugCode,
+            drugType: med.drugType || '处方药',
+            specification: med.specification,
+            unit: med.unit,
+            quantity,
+            dosage: med.dosage,
+            unitPrice,
+            subtotal: unitPrice * quantity,
+            notes: med.notes,
+            sortOrder: i
+          }, { transaction });
+        }
+      }
+    }
+
+    if (appointmentId) {
+      await Appointment.update(
+        { status: '已完成' },
+        { where: { id: appointmentId }, transaction }
+      );
     }
 
     await transaction.commit();
 
+    const createdRecord = await MedicalRecord.findByPk(record.id, {
+      include: [
+        { model: Pet, as: 'pet' },
+        { 
+          model: Prescription, 
+          as: 'prescriptions',
+          include: [{ model: PrescriptionItem, as: 'items' }]
+        }
+      ]
+    });
+
     res.status(201).json({
       success: true,
       message: '病历创建成功',
-      data: record
+      data: createdRecord
     });
   } catch (error) {
     await transaction.rollback();
@@ -190,25 +260,18 @@ router.put('/medical-records/:id', authMiddleware, async (req, res) => {
   try {
     if (req.user.role !== 'doctor') {
       await transaction.rollback();
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
+      return res.status(403).json(PermissionError('权限不足'));
     }
 
     const { id } = req.params;
     const record = await MedicalRecord.findOne({
-      where: { id, doctorId: req.user.id }
-    }, { transaction });
+      where: { id, doctorId: req.user.id },
+      transaction
+    });
 
     if (!record) {
       await transaction.rollback();
-      return res.status(404).json({
-        success: false,
-        code: ErrorCodes.NOT_FOUND,
-        message: '病历不存在'
-      });
+      return res.status(404).json(NotFoundError('病历不存在'));
     }
 
     const {
@@ -224,18 +287,32 @@ router.put('/medical-records/:id', authMiddleware, async (req, res) => {
       status
     } = req.body;
 
-    await record.update({
-      chiefComplaint,
-      presentIllness,
-      physicalExam,
-      diagnosis,
-      diagnosisDetails,
-      treatmentPlan,
-      totalCost,
-      costDetails,
-      notes,
-      status
-    }, { transaction });
+    const textFields = { chiefComplaint, presentIllness, physicalExam, diagnosis, diagnosisDetails, treatmentPlan, notes };
+    for (const [key, value] of Object.entries(textFields)) {
+      if (value && containsSensitiveWords(value)) {
+        await transaction.rollback();
+        const sensitiveWords = getSensitiveWords(value);
+        return res.status(400).json({
+          success: false,
+          code: 'CONTENT_VIOLATION',
+          message: `内容包含敏感词: ${sensitiveWords.join(', ')}`
+        });
+      }
+    }
+
+    const updateData = {};
+    if (chiefComplaint !== undefined) updateData.chiefComplaint = chiefComplaint ? filterSensitiveWords(chiefComplaint) : null;
+    if (presentIllness !== undefined) updateData.presentIllness = presentIllness ? filterSensitiveWords(presentIllness) : null;
+    if (physicalExam !== undefined) updateData.physicalExam = physicalExam ? filterSensitiveWords(physicalExam) : null;
+    if (diagnosis !== undefined) updateData.diagnosis = diagnosis ? filterSensitiveWords(diagnosis) : null;
+    if (diagnosisDetails !== undefined) updateData.diagnosisDetails = diagnosisDetails ? filterSensitiveWords(diagnosisDetails) : null;
+    if (treatmentPlan !== undefined) updateData.treatmentPlan = treatmentPlan ? filterSensitiveWords(treatmentPlan) : null;
+    if (totalCost !== undefined) updateData.totalCost = totalCost;
+    if (costDetails !== undefined) updateData.costDetails = costDetails;
+    if (notes !== undefined) updateData.notes = notes ? filterSensitiveWords(notes) : null;
+    if (status !== undefined) updateData.status = status;
+
+    await record.update(updateData, { transaction });
 
     await transaction.commit();
 
@@ -257,11 +334,7 @@ router.put('/medical-records/:id', authMiddleware, async (req, res) => {
 router.get('/prescriptions', authMiddleware, async (req, res) => {
   try {
     if (req.user.role !== 'doctor') {
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
+      return res.status(403).json(PermissionError('权限不足'));
     }
 
     const { page = 1, pageSize = 10, status, petId } = req.query;
@@ -275,7 +348,8 @@ router.get('/prescriptions', authMiddleware, async (req, res) => {
       where,
       include: [
         { model: Pet, as: 'pet', attributes: ['id', 'name', 'breed'] },
-        { model: Owner, as: 'owner', attributes: ['id', 'name', 'phone'] }
+        { model: Owner, as: 'owner', attributes: ['id', 'name', 'phone'] },
+        { model: PrescriptionItem, as: 'items' }
       ],
       order: [['createdAt', 'DESC']],
       limit: parseInt(pageSize),
@@ -301,11 +375,7 @@ router.get('/prescriptions', authMiddleware, async (req, res) => {
 router.get('/prescriptions/:id', authMiddleware, async (req, res) => {
   try {
     if (req.user.role !== 'doctor') {
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
+      return res.status(403).json(PermissionError('权限不足'));
     }
 
     const { id } = req.params;
@@ -314,16 +384,13 @@ router.get('/prescriptions/:id', authMiddleware, async (req, res) => {
       include: [
         { model: Pet, as: 'pet' },
         { model: Owner, as: 'owner', attributes: ['id', 'name', 'phone', 'email'] },
-        { model: MedicalRecord, as: 'medicalRecord' }
+        { model: MedicalRecord, as: 'medicalRecord' },
+        { model: PrescriptionItem, as: 'items' }
       ]
     });
 
     if (!prescription) {
-      return res.status(404).json({
-        success: false,
-        code: ErrorCodes.NOT_FOUND,
-        message: '处方不存在'
-      });
+      return res.status(404).json(NotFoundError('处方不存在'));
     }
 
     res.json({
@@ -342,11 +409,7 @@ router.get('/prescriptions/:id', authMiddleware, async (req, res) => {
 router.get('/time-slots', authMiddleware, async (req, res) => {
   try {
     if (req.user.role !== 'doctor') {
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
+      return res.status(403).json(PermissionError('权限不足'));
     }
 
     const { date, startDate, endDate } = req.query;
@@ -355,12 +418,12 @@ router.get('/time-slots', authMiddleware, async (req, res) => {
     if (date) {
       where.date = date;
     } else if (startDate && endDate) {
-      where.date = { [require('sequelize').Op.between]: [startDate, endDate] };
+      where.date = { [Op.between]: [startDate, endDate] };
     } else {
       const today = new Date();
       const nextWeek = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
       where.date = { 
-        [require('sequelize').Op.between]: [
+        [Op.between]: [
           today.toISOString().slice(0, 10),
           nextWeek.toISOString().slice(0, 10)
         ]
@@ -389,11 +452,7 @@ router.post('/time-slots/batch', authMiddleware, async (req, res) => {
   try {
     if (req.user.role !== 'doctor') {
       await transaction.rollback();
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
+      return res.status(403).json(PermissionError('权限不足'));
     }
 
     const { startDate, endDate, timeSlots, maxAppointments = 5 } = req.body;
@@ -452,11 +511,7 @@ router.post('/time-slots/batch', authMiddleware, async (req, res) => {
 router.put('/time-slots/:id', authMiddleware, async (req, res) => {
   try {
     if (req.user.role !== 'doctor') {
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
+      return res.status(403).json(PermissionError('权限不足'));
     }
 
     const { id } = req.params;
@@ -467,11 +522,7 @@ router.put('/time-slots/:id', authMiddleware, async (req, res) => {
     });
 
     if (!slot) {
-      return res.status(404).json({
-        success: false,
-        code: ErrorCodes.NOT_FOUND,
-        message: '时段不存在'
-      });
+      return res.status(404).json(NotFoundError('时段不存在'));
     }
 
     await slot.update({ status, maxAppointments, notes });
@@ -491,11 +542,7 @@ router.put('/time-slots/:id', authMiddleware, async (req, res) => {
 router.delete('/time-slots/:id', authMiddleware, async (req, res) => {
   try {
     if (req.user.role !== 'doctor') {
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
+      return res.status(403).json(PermissionError('权限不足'));
     }
 
     const { id } = req.params;
@@ -504,11 +551,7 @@ router.delete('/time-slots/:id', authMiddleware, async (req, res) => {
     });
 
     if (!slot) {
-      return res.status(404).json({
-        success: false,
-        code: ErrorCodes.NOT_FOUND,
-        message: '时段不存在'
-      });
+      return res.status(404).json(NotFoundError('时段不存在'));
     }
 
     if (slot.currentAppointments > 0) {

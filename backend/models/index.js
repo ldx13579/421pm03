@@ -7,9 +7,11 @@ const Appointment = require('./Appointment');
 const Consultation = require('./Consultation');
 const MedicalRecord = require('./MedicalRecord');
 const Prescription = require('./Prescription');
+const PrescriptionItem = require('./PrescriptionItem');
 const TimeSlot = require('./TimeSlot');
 const VaccineRecord = require('./VaccineRecord');
 const Review = require('./Review');
+const NotificationLog = require('./NotificationLog');
 
 Owner.hasMany(Pet, { foreignKey: 'ownerId', as: 'pets' });
 Pet.belongsTo(Owner, { foreignKey: 'ownerId', as: 'owner' });
@@ -56,6 +58,9 @@ Prescription.belongsTo(Pet, { foreignKey: 'petId', as: 'pet' });
 MedicalRecord.hasMany(Prescription, { foreignKey: 'medicalRecordId', as: 'prescriptions' });
 Prescription.belongsTo(MedicalRecord, { foreignKey: 'medicalRecordId', as: 'medicalRecord' });
 
+Prescription.hasMany(PrescriptionItem, { foreignKey: 'prescriptionId', as: 'items' });
+PrescriptionItem.belongsTo(Prescription, { foreignKey: 'prescriptionId', as: 'prescription' });
+
 Doctor.hasMany(TimeSlot, { foreignKey: 'doctorId', as: 'timeSlots' });
 TimeSlot.belongsTo(Doctor, { foreignKey: 'doctorId', as: 'doctor' });
 
@@ -70,6 +75,18 @@ Review.belongsTo(Owner, { foreignKey: 'ownerId', as: 'owner' });
 
 Doctor.hasMany(Review, { foreignKey: 'doctorId', as: 'reviews' });
 Review.belongsTo(Doctor, { foreignKey: 'doctorId', as: 'doctor' });
+
+Owner.hasMany(NotificationLog, { foreignKey: 'ownerId', as: 'notifications' });
+NotificationLog.belongsTo(Owner, { foreignKey: 'ownerId', as: 'owner' });
+
+Doctor.hasMany(NotificationLog, { foreignKey: 'doctorId', as: 'notifications' });
+NotificationLog.belongsTo(Doctor, { foreignKey: 'doctorId', as: 'doctor' });
+
+VaccineRecord.hasMany(NotificationLog, { foreignKey: 'vaccineRecordId', as: 'notifications' });
+NotificationLog.belongsTo(VaccineRecord, { foreignKey: 'vaccineRecordId', as: 'vaccineRecord' });
+
+Appointment.hasMany(NotificationLog, { foreignKey: 'appointmentId', as: 'notifications' });
+NotificationLog.belongsTo(Appointment, { foreignKey: 'appointmentId', as: 'appointment' });
 
 const syncDatabase = async () => {
   try {
@@ -103,7 +120,9 @@ module.exports = {
   Consultation,
   MedicalRecord,
   Prescription,
+  PrescriptionItem,
   TimeSlot,
   VaccineRecord,
-  Review
+  Review,
+  NotificationLog
 };
