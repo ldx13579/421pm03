@@ -1,4 +1,4 @@
-const { Pet, Owner, Doctor, Appointment, MedicalRecord, Prescription, VaccineRecord, Review } = require('../models');
+const { Pet, Owner, Doctor, Appointment, MedicalRecord, Prescription, VaccineRecord, Review, PrescriptionItem, TimeSlot, NotificationLog } = require('../models');
 const { ErrorCodes } = require('./validators');
 
 const PermissionError = (message = '权限不足') => ({
@@ -12,6 +12,35 @@ const NotFoundError = (message = '资源不存在') => ({
   code: ErrorCodes.NOT_FOUND,
   message
 });
+
+const ForbiddenError = (message = '无权访问') => ({
+  success: false,
+  code: ErrorCodes.AUTHORIZATION_ERROR,
+  message
+});
+
+const requireRole = (...roles) => {
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({
+        success: false,
+        code: ErrorCodes.AUTHENTICATION_ERROR,
+        message: '用户未登录'
+      });
+    }
+
+    if (!roles.includes(req.user.role)) {
+      return res.status(403).json(PermissionError(`需要 ${roles.join(' 或 ')} 角色权限`));
+    }
+
+    next();
+  };
+};
+
+const requireOwnerRole = requireRole('owner');
+const requireDoctorRole = requireRole('doctor');
+const requireAdminRole = requireRole('admin');
+const requireDoctorOrAdminRole = requireRole('doctor', 'admin');
 
 const verifyPetOwnership = async (petId, ownerId) => {
   if (!petId || !ownerId) {
@@ -230,6 +259,36 @@ const requirePrescriptionAccess = async (req, res, next) => {
   next();
 };
 
+const requireVaccineRecordAccess = async (req, res, next) => {
+  const recordId = req.params.id || req.params.recordId;
+  const userId = req.user.id;
+  const userRole = req.user.role;
+
+  const result = await verifyVaccineRecordAccess(recordId, userId, userRole);
+  
+  if (!result.valid) {
+    return res.status(404).json(NotFoundError(result.error));
+  }
+
+  req.vaccineRecord = result.record;
+  next();
+};
+
+const requireReviewAccess = async (req, res, next) => {
+  const reviewId = req.params.id || req.params.reviewId;
+  const userId = req.user.id;
+  const userRole = req.user.role;
+
+  const result = await verifyReviewAccess(reviewId, userId, userRole);
+  
+  if (!result.valid) {
+    return res.status(404).json(NotFoundError(result.error));
+  }
+
+  req.review = result.review;
+  next();
+};
+
 const validatePetAndOwner = async (petId, ownerId) => {
   if (!petId || !ownerId) {
     return { valid: false, error: '宠物ID和宠主ID为必填项' };
@@ -251,6 +310,12 @@ const validatePetAndOwner = async (petId, ownerId) => {
 module.exports = {
   PermissionError,
   NotFoundError,
+  ForbiddenError,
+  requireRole,
+  requireOwnerRole,
+  requireDoctorRole,
+  requireAdminRole,
+  requireDoctorOrAdminRole,
   verifyPetOwnership,
   verifyOwnerOwnership,
   verifyAppointmentOwnership,
@@ -263,5 +328,7 @@ module.exports = {
   requirePetOwnership,
   requireAppointmentAccess,
   requireMedicalRecordAccess,
-  requirePrescriptionAccess
+  requirePrescriptionAccess,
+  requireVaccineRecordAccess,
+  requireReviewAccess
 };

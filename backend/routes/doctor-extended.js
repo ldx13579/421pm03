@@ -3,19 +3,23 @@ const router = express.Router();
 const { Op } = require('sequelize');
 const { sequelize, MedicalRecord, Prescription, PrescriptionItem, Appointment, Owner, Doctor, Pet, TimeSlot, NotificationLog } = require('../models');
 const authMiddleware = require('../middleware/auth');
-const { validatePetAndOwner, PermissionError, NotFoundError } = require('../middleware/permission');
+const { 
+  validatePetAndOwner, 
+  PermissionError, 
+  NotFoundError,
+  requireDoctorRole,
+  requireMedicalRecordAccess,
+  requirePrescriptionAccess
+} = require('../middleware/permission');
+const { requireContentReview, validateAndFilterContent } = require('../middleware/contentFilter');
 const { filterSensitiveWords, containsSensitiveWords, getSensitiveWords } = require('../utils/sensitiveWords');
 const { ErrorCodes, sendErrorResponse } = require('../utils/validators');
 
 // 电子病历管理 - 医生端
 
-// 获取医生的病历列表
-router.get('/medical-records', authMiddleware, async (req, res) => {
+// 获取医生的病历列表 - 使用中间件方式
+router.get('/medical-records', authMiddleware, requireDoctorRole, async (req, res) => {
   try {
-    if (req.user.role !== 'doctor') {
-      return res.status(403).json(PermissionError('权限不足'));
-    }
-
     const { page = 1, pageSize = 10, petId, ownerId, status } = req.query;
     const offset = (page - 1) * pageSize;
 
@@ -51,16 +55,10 @@ router.get('/medical-records', authMiddleware, async (req, res) => {
   }
 });
 
-// 获取单条病历详情
-router.get('/medical-records/:id', authMiddleware, async (req, res) => {
+// 获取单条病历详情 - 使用 requireMedicalRecordAccess 中间件
+router.get('/medical-records/:id', authMiddleware, requireDoctorRole, requireMedicalRecordAccess, async (req, res) => {
   try {
-    if (req.user.role !== 'doctor') {
-      return res.status(403).json(PermissionError('权限不足'));
-    }
-
-    const { id } = req.params;
-    const record = await MedicalRecord.findOne({
-      where: { id, doctorId: req.user.id },
+    const record = await MedicalRecord.findByPk(req.medicalRecord.id, {
       include: [
         { model: Pet, as: 'pet' },
         { model: Owner, as: 'owner', attributes: ['id', 'name', 'phone', 'email'] },
@@ -73,10 +71,6 @@ router.get('/medical-records/:id', authMiddleware, async (req, res) => {
       ]
     });
 
-    if (!record) {
-      return res.status(404).json(NotFoundError('病历不存在'));
-    }
-
     res.json({
       success: true,
       data: record
@@ -87,16 +81,14 @@ router.get('/medical-records/:id', authMiddleware, async (req, res) => {
   }
 });
 
-// 创建病历
-router.post('/medical-records', authMiddleware, async (req, res) => {
+// 创建病历 - 使用敏感词过滤中间件
+router.post('/medical-records', authMiddleware, requireDoctorRole, requireContentReview([
+  'chiefComplaint', 'presentIllness', 'physicalExam', 'diagnosis', 
+  'diagnosisDetails', 'treatmentPlan', 'notes', 'medications'
+]), async (req, res) => {
   const transaction = await sequelize.transaction();
   
   try {
-    if (req.user.role !== 'doctor') {
-      await transaction.rollback();
-      return res.status(403).json(PermissionError('权限不足'));
-    }
-
     const {
       appointmentId,
       petId,
@@ -253,26 +245,15 @@ router.post('/medical-records', authMiddleware, async (req, res) => {
   }
 });
 
-// 更新病历
-router.put('/medical-records/:id', authMiddleware, async (req, res) => {
+// 更新病历 - 使用中间件方式
+router.put('/medical-records/:id', authMiddleware, requireDoctorRole, requireMedicalRecordAccess, requireContentReview([
+  'chiefComplaint', 'presentIllness', 'physicalExam', 'diagnosis', 
+  'diagnosisDetails', 'treatmentPlan', 'notes'
+]), async (req, res) => {
   const transaction = await sequelize.transaction();
   
   try {
-    if (req.user.role !== 'doctor') {
-      await transaction.rollback();
-      return res.status(403).json(PermissionError('权限不足'));
-    }
-
-    const { id } = req.params;
-    const record = await MedicalRecord.findOne({
-      where: { id, doctorId: req.user.id },
-      transaction
-    });
-
-    if (!record) {
-      await transaction.rollback();
-      return res.status(404).json(NotFoundError('病历不存在'));
-    }
+    const record = req.medicalRecord;
 
     const {
       chiefComplaint,
@@ -286,19 +267,6 @@ router.put('/medical-records/:id', authMiddleware, async (req, res) => {
       notes,
       status
     } = req.body;
-
-    const textFields = { chiefComplaint, presentIllness, physicalExam, diagnosis, diagnosisDetails, treatmentPlan, notes };
-    for (const [key, value] of Object.entries(textFields)) {
-      if (value && containsSensitiveWords(value)) {
-        await transaction.rollback();
-        const sensitiveWords = getSensitiveWords(value);
-        return res.status(400).json({
-          success: false,
-          code: 'CONTENT_VIOLATION',
-          message: `内容包含敏感词: ${sensitiveWords.join(', ')}`
-        });
-      }
-    }
 
     const updateData = {};
     if (chiefComplaint !== undefined) updateData.chiefComplaint = chiefComplaint ? filterSensitiveWords(chiefComplaint) : null;
@@ -330,13 +298,9 @@ router.put('/medical-records/:id', authMiddleware, async (req, res) => {
 
 // 处方管理
 
-// 获取医生的处方列表
-router.get('/prescriptions', authMiddleware, async (req, res) => {
+// 获取医生的处方列表 - 使用中间件方式
+router.get('/prescriptions', authMiddleware, requireDoctorRole, async (req, res) => {
   try {
-    if (req.user.role !== 'doctor') {
-      return res.status(403).json(PermissionError('权限不足'));
-    }
-
     const { page = 1, pageSize = 10, status, petId } = req.query;
     const offset = (page - 1) * pageSize;
 
@@ -371,16 +335,10 @@ router.get('/prescriptions', authMiddleware, async (req, res) => {
   }
 });
 
-// 获取处方详情
-router.get('/prescriptions/:id', authMiddleware, async (req, res) => {
+// 获取处方详情 - 使用中间件方式
+router.get('/prescriptions/:id', authMiddleware, requireDoctorRole, requirePrescriptionAccess, async (req, res) => {
   try {
-    if (req.user.role !== 'doctor') {
-      return res.status(403).json(PermissionError('权限不足'));
-    }
-
-    const { id } = req.params;
-    const prescription = await Prescription.findOne({
-      where: { id, doctorId: req.user.id },
+    const prescription = await Prescription.findByPk(req.prescription.id, {
       include: [
         { model: Pet, as: 'pet' },
         { model: Owner, as: 'owner', attributes: ['id', 'name', 'phone', 'email'] },
@@ -388,10 +346,6 @@ router.get('/prescriptions/:id', authMiddleware, async (req, res) => {
         { model: PrescriptionItem, as: 'items' }
       ]
     });
-
-    if (!prescription) {
-      return res.status(404).json(NotFoundError('处方不存在'));
-    }
 
     res.json({
       success: true,
@@ -405,13 +359,9 @@ router.get('/prescriptions/:id', authMiddleware, async (req, res) => {
 
 // 时段管理
 
-// 获取医生的时段设置
-router.get('/time-slots', authMiddleware, async (req, res) => {
+// 获取医生的时段设置 - 使用中间件方式
+router.get('/time-slots', authMiddleware, requireDoctorRole, async (req, res) => {
   try {
-    if (req.user.role !== 'doctor') {
-      return res.status(403).json(PermissionError('权限不足'));
-    }
-
     const { date, startDate, endDate } = req.query;
     const where = { doctorId: req.user.id };
     
@@ -445,16 +395,11 @@ router.get('/time-slots', authMiddleware, async (req, res) => {
   }
 });
 
-// 批量创建时段
-router.post('/time-slots/batch', authMiddleware, async (req, res) => {
+// 批量创建时段 - 使用中间件方式
+router.post('/time-slots/batch', authMiddleware, requireDoctorRole, async (req, res) => {
   const transaction = await sequelize.transaction();
   
   try {
-    if (req.user.role !== 'doctor') {
-      await transaction.rollback();
-      return res.status(403).json(PermissionError('权限不足'));
-    }
-
     const { startDate, endDate, timeSlots, maxAppointments = 5 } = req.body;
 
     if (!startDate || !endDate || !timeSlots || !Array.isArray(timeSlots)) {
@@ -507,13 +452,9 @@ router.post('/time-slots/batch', authMiddleware, async (req, res) => {
   }
 });
 
-// 更新单个时段
-router.put('/time-slots/:id', authMiddleware, async (req, res) => {
+// 更新单个时段 - 使用中间件方式
+router.put('/time-slots/:id', authMiddleware, requireDoctorRole, async (req, res) => {
   try {
-    if (req.user.role !== 'doctor') {
-      return res.status(403).json(PermissionError('权限不足'));
-    }
-
     const { id } = req.params;
     const { status, maxAppointments, notes } = req.body;
 
@@ -538,13 +479,9 @@ router.put('/time-slots/:id', authMiddleware, async (req, res) => {
   }
 });
 
-// 删除时段
-router.delete('/time-slots/:id', authMiddleware, async (req, res) => {
+// 删除时段 - 使用中间件方式
+router.delete('/time-slots/:id', authMiddleware, requireDoctorRole, async (req, res) => {
   try {
-    if (req.user.role !== 'doctor') {
-      return res.status(403).json(PermissionError('权限不足'));
-    }
-
     const { id } = req.params;
     const slot = await TimeSlot.findOne({
       where: { id, doctorId: req.user.id }

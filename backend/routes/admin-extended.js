@@ -3,22 +3,21 @@ const router = express.Router();
 const { Op } = require('sequelize');
 const { sequelize, MedicalRecord, Prescription, PrescriptionItem, Appointment, Owner, Doctor, Pet, TimeSlot, VaccineRecord, Review, NotificationLog } = require('../models');
 const authMiddleware = require('../middleware/auth');
+const { 
+  PermissionError, 
+  NotFoundError,
+  requireAdminRole,
+  requireDoctorOrAdminRole
+} = require('../middleware/permission');
+const { requireContentReview } = require('../middleware/contentFilter');
 const { filterSensitiveWords, containsSensitiveWords } = require('../utils/sensitiveWords');
 const { ErrorCodes, sendErrorResponse } = require('../utils/validators');
 
 // 疫苗记录管理 - 管理员/医生端
 
-// 获取疫苗记录列表
-router.get('/vaccine-records', authMiddleware, async (req, res) => {
+// 获取疫苗记录列表 - 使用中间件方式
+router.get('/vaccine-records', authMiddleware, requireDoctorOrAdminRole, async (req, res) => {
   try {
-    if (req.user.role !== 'admin' && req.user.role !== 'doctor') {
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
-    }
-
     const { page = 1, pageSize = 10, petId, ownerId, status } = req.query;
     const offset = (page - 1) * pageSize;
 
@@ -53,20 +52,11 @@ router.get('/vaccine-records', authMiddleware, async (req, res) => {
   }
 });
 
-// 创建疫苗记录
-router.post('/vaccine-records', authMiddleware, async (req, res) => {
+// 创建疫苗记录 - 使用中间件方式
+router.post('/vaccine-records', authMiddleware, requireDoctorOrAdminRole, requireContentReview(['notes', 'vaccineName', 'manufacturer']), async (req, res) => {
   const transaction = await sequelize.transaction();
   
   try {
-    if (req.user.role !== 'admin' && req.user.role !== 'doctor') {
-      await transaction.rollback();
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
-    }
-
     const {
       petId,
       ownerId,
@@ -171,20 +161,11 @@ router.post('/vaccine-records', authMiddleware, async (req, res) => {
   }
 });
 
-// 更新疫苗记录
-router.put('/vaccine-records/:id', authMiddleware, async (req, res) => {
+// 更新疫苗记录 - 使用中间件方式
+router.put('/vaccine-records/:id', authMiddleware, requireDoctorOrAdminRole, requireContentReview(['notes', 'vaccineName', 'manufacturer']), async (req, res) => {
   const transaction = await sequelize.transaction();
   
   try {
-    if (req.user.role !== 'admin' && req.user.role !== 'doctor') {
-      await transaction.rollback();
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
-    }
-
     const { id } = req.params;
     const {
       vaccineName,
@@ -205,15 +186,6 @@ router.put('/vaccine-records/:id', authMiddleware, async (req, res) => {
         success: false,
         code: ErrorCodes.NOT_FOUND,
         message: '疫苗记录不存在'
-      });
-    }
-
-    if (notes && containsSensitiveWords(notes)) {
-      await transaction.rollback();
-      return res.status(400).json({
-        success: false,
-        code: 'CONTENT_VIOLATION',
-        message: '备注内容包含违规词汇'
       });
     }
 
@@ -346,17 +318,9 @@ router.delete('/vaccine-records/:id', authMiddleware, async (req, res) => {
 
 // 评价管理 - 管理员端
 
-// 获取所有评价（含审核功能）
-router.get('/reviews', authMiddleware, async (req, res) => {
+// 获取所有评价（含审核功能）- 使用中间件方式
+router.get('/reviews', authMiddleware, requireAdminRole, async (req, res) => {
   try {
-    if (req.user.role !== 'admin') {
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
-    }
-
     const { page = 1, pageSize = 10, status, doctorId, rating } = req.query;
     const offset = (page - 1) * pageSize;
 
@@ -391,20 +355,11 @@ router.get('/reviews', authMiddleware, async (req, res) => {
   }
 });
 
-// 回复评价
-router.put('/reviews/:id/reply', authMiddleware, async (req, res) => {
+// 回复评价 - 使用中间件方式
+router.put('/reviews/:id/reply', authMiddleware, requireAdminRole, requireContentReview(['reply']), async (req, res) => {
   const transaction = await sequelize.transaction();
   
   try {
-    if (req.user.role !== 'admin') {
-      await transaction.rollback();
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
-    }
-
     const { id } = req.params;
     const { reply } = req.body;
 
@@ -414,15 +369,6 @@ router.put('/reviews/:id/reply', authMiddleware, async (req, res) => {
         success: false,
         code: ErrorCodes.VALIDATION_ERROR,
         message: '回复内容不能为空'
-      });
-    }
-
-    if (containsSensitiveWords(reply)) {
-      await transaction.rollback();
-      return res.status(400).json({
-        success: false,
-        code: 'CONTENT_VIOLATION',
-        message: '回复内容包含违规词汇'
       });
     }
 
@@ -455,20 +401,11 @@ router.put('/reviews/:id/reply', authMiddleware, async (req, res) => {
   }
 });
 
-// 更新评价状态（审核/隐藏）
-router.put('/reviews/:id/status', authMiddleware, async (req, res) => {
+// 更新评价状态（审核/隐藏）- 使用中间件方式
+router.put('/reviews/:id/status', authMiddleware, requireAdminRole, async (req, res) => {
   const transaction = await sequelize.transaction();
   
   try {
-    if (req.user.role !== 'admin') {
-      await transaction.rollback();
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
-    }
-
     const { id } = req.params;
     const { status } = req.body;
 
@@ -507,20 +444,11 @@ router.put('/reviews/:id/status', authMiddleware, async (req, res) => {
   }
 });
 
-// 删除评价
-router.delete('/reviews/:id', authMiddleware, async (req, res) => {
+// 删除评价 - 使用中间件方式
+router.delete('/reviews/:id', authMiddleware, requireAdminRole, async (req, res) => {
   const transaction = await sequelize.transaction();
   
   try {
-    if (req.user.role !== 'admin') {
-      await transaction.rollback();
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
-    }
-
     const { id } = req.params;
     const review = await Review.findByPk(id, { transaction });
 
@@ -550,17 +478,9 @@ router.delete('/reviews/:id', authMiddleware, async (req, res) => {
 
 // 时段管理 - 管理员端
 
-// 获取所有医生的时段
-router.get('/time-slots', authMiddleware, async (req, res) => {
+// 获取所有医生的时段 - 使用中间件方式
+router.get('/time-slots', authMiddleware, requireAdminRole, async (req, res) => {
   try {
-    if (req.user.role !== 'admin') {
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
-    }
-
     const { doctorId, date, startDate, endDate } = req.query;
     const where = {};
     if (doctorId) where.doctorId = doctorId;
@@ -595,20 +515,11 @@ router.get('/time-slots', authMiddleware, async (req, res) => {
   }
 });
 
-// 批量创建时段
-router.post('/time-slots/batch', authMiddleware, async (req, res) => {
+// 批量创建时段 - 使用中间件方式
+router.post('/time-slots/batch', authMiddleware, requireAdminRole, async (req, res) => {
   const transaction = await sequelize.transaction();
   
   try {
-    if (req.user.role !== 'admin') {
-      await transaction.rollback();
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
-    }
-
     const { doctorId, dates, timeSlots, maxAppointments = 5 } = req.body;
 
     if (!doctorId || !dates || !dates.length || !timeSlots || !timeSlots.length) {
@@ -672,20 +583,11 @@ router.post('/time-slots/batch', authMiddleware, async (req, res) => {
   }
 });
 
-// 更新时段状态
-router.put('/time-slots/:id/status', authMiddleware, async (req, res) => {
+// 更新时段状态 - 使用中间件方式
+router.put('/time-slots/:id/status', authMiddleware, requireAdminRole, async (req, res) => {
   const transaction = await sequelize.transaction();
   
   try {
-    if (req.user.role !== 'admin') {
-      await transaction.rollback();
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
-    }
-
     const { id } = req.params;
     const { status } = req.body;
 
@@ -726,17 +628,9 @@ router.put('/time-slots/:id/status', authMiddleware, async (req, res) => {
 
 // 病历和处方的管理视图
 
-// 获取所有病历
-router.get('/medical-records', authMiddleware, async (req, res) => {
+// 获取所有病历 - 使用中间件方式
+router.get('/medical-records', authMiddleware, requireAdminRole, async (req, res) => {
   try {
-    if (req.user.role !== 'admin') {
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
-    }
-
     const { page = 1, pageSize = 10, doctorId, ownerId, petId, startDate, endDate } = req.query;
     const offset = (page - 1) * pageSize;
 
@@ -775,17 +669,9 @@ router.get('/medical-records', authMiddleware, async (req, res) => {
   }
 });
 
-// 获取所有处方（含结构化明细）
-router.get('/prescriptions', authMiddleware, async (req, res) => {
+// 获取所有处方（含结构化明细）- 使用中间件方式
+router.get('/prescriptions', authMiddleware, requireAdminRole, async (req, res) => {
   try {
-    if (req.user.role !== 'admin') {
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
-    }
-
     const { page = 1, pageSize = 10, doctorId, ownerId, status, startDate, endDate } = req.query;
     const offset = (page - 1) * pageSize;
 
@@ -840,17 +726,9 @@ router.get('/prescriptions', authMiddleware, async (req, res) => {
   }
 });
 
-// 获取通知日志
-router.get('/notification-logs', authMiddleware, async (req, res) => {
+// 获取通知日志 - 使用中间件方式
+router.get('/notification-logs', authMiddleware, requireAdminRole, async (req, res) => {
   try {
-    if (req.user.role !== 'admin') {
-      return res.status(403).json({
-        success: false,
-        code: ErrorCodes.AUTHORIZATION_ERROR,
-        message: '权限不足'
-      });
-    }
-
     const { page = 1, pageSize = 20, status, notificationType, ownerId } = req.query;
     const offset = (page - 1) * pageSize;
 
