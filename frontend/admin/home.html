@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>管理后台 - 宠物医院管理系统</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <nav class="navbar navbar-expand-lg">
+    <div class="container-fluid">
+      <a class="navbar-brand" href="home.html">
+        <span>🔧</span> 管理后台
+      </a>
+      <div class="ms-auto">
+        <span class="navbar-text text-white me-3" id="userName">欢迎，管理员</span>
+        <button class="btn btn-light btn-sm" onclick="logout()">退出登录</button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container-fluid">
+    <div class="row">
+      <div class="col-md-2 sidebar">
+        <ul class="nav flex-column">
+          <li class="nav-item">
+            <a class="nav-link active" href="#" onclick="showSection('dashboard')">
+              <span>📊</span> 数据统计
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" onclick="showSection('owners')">
+              <span>👤</span> 宠主管理
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" onclick="showSection('doctors')">
+              <span>👨‍⚕️</span> 医生管理
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" onclick="showSection('pets')">
+              <span>🐕</span> 宠物管理
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" onclick="showSection('appointments')">
+              <span>📅</span> 预约记录
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" onclick="showSection('consultations')">
+              <span>💬</span> 咨询记录
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div class="col-md-10 main-content">
+        <div id="dashboardSection">
+          <h3 class="mb-4">数据统计</h3>
+          <div class="row g-4">
+            <div class="col-md-3">
+              <div class="stat-card">
+                <div class="number" id="statOwners">0</div>
+                <div class="label">宠主数量</div>
+              </div>
+            </div>
+            <div class="col-md-3">
+              <div class="stat-card">
+                <div class="number" id="statDoctors">0</div>
+                <div class="label">医生数量</div>
+              </div>
+            </div>
+            <div class="col-md-3">
+              <div class="stat-card">
+                <div class="number" id="statPets">0</div>
+                <div class="label">宠物数量</div>
+              </div>
+            </div>
+            <div class="col-md-3">
+              <div class="stat-card">
+                <div class="number" id="statAppointments">0</div>
+                <div class="label">预约数量</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="ownersSection" style="display: none;">
+          <h3 class="mb-4">宠主管理</h3>
+          <div class="card">
+            <div class="card-body">
+              <div class="table-responsive">
+                <table class="table table-hover">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>用户名</th>
+                      <th>姓名</th>
+                      <th>电话</th>
+                      <th>邮箱</th>
+                      <th>宠物数量</th>
+                      <th>注册时间</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ownersTableBody">
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="doctorsSection" style="display: none;">
+          <h3 class="mb-4">医生管理</h3>
+          <div class="card">
+            <div class="card-body">
+              <div class="table-responsive">
+                <table class="table table-hover">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>用户名</th>
+                      <th>姓名</th>
+                      <th>电话</th>
+                      <th>邮箱</th>
+                      <th>专业专长</th>
+                      <th>注册时间</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="doctorsTableBody">
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="petsSection" style="display: none;">
+          <h3 class="mb-4">宠物管理</h3>
+          <div class="card">
+            <div class="card-body">
+              <div class="table-responsive">
+                <table class="table table-hover">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>宠物名称</th>
+                      <th>品种</th>
+                      <th>年龄</th>
+                      <th>性别</th>
+                      <th>疫苗情况</th>
+                      <th>所属宠主</th>
+                      <th>注册时间</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="petsTableBody">
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="appointmentsSection" style="display: none;">
+          <h3 class="mb-4">预约记录</h3>
+          <div class="card">
+            <div class="card-body">
+              <div class="table-responsive">
+                <table class="table table-hover">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>宠主</th>
+                      <th>宠物</th>
+                      <th>医生</th>
+                      <th>预约日期</th>
+                      <th>预约时间</th>
+                      <th>状态</th>
+                    </tr>
+                  </thead>
+                  <tbody id="appointmentsTableBody">
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="consultationsSection" style="display: none;">
+          <h3 class="mb-4">咨询记录</h3>
+          <div class="card">
+            <div class="card-body">
+              <div id="consultationsList">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="../js/common.js"></script>
+  <script>
+    const token = getToken();
+    if (!token || getRole() !== 'admin') {
+      window.location.href = 'login.html';
+    }
+
+    const user = getUser();
+    document.getElementById('userName').textContent = `欢迎，${user.name || user.username}`;
+
+    async function loadStats() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/admin/stats`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          document.getElementById('statOwners').textContent = data.data.ownerCount;
+          document.getElementById('statDoctors').textContent = data.data.doctorCount;
+          document.getElementById('statPets').textContent = data.data.petCount;
+          document.getElementById('statAppointments').textContent = data.data.appointmentCount;
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    async function loadOwners() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/admin/owners`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          const tbody = document.getElementById('ownersTableBody');
+          tbody.innerHTML = '';
+          data.data.forEach(owner => {
+            tbody.innerHTML += `
+              <tr>
+                <td>${owner.id}</td>
+                <td>${owner.username}</td>
+                <td>${owner.name || '-'}</td>
+                <td>${owner.phone || '-'}</td>
+                <td>${owner.email || '-'}</td>
+                <td>${owner.pets?.length || 0}</td>
+                <td>${formatDate(owner.createdAt)}</td>
+                <td>
+                  <button class="btn btn-sm btn-danger" onclick="deleteOwner(${owner.id})">删除</button>
+                </td>
+              </tr>
+            `;
+          });
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    async function deleteOwner(id) {
+      if (!confirm('确定要删除这个宠主吗？这将同时删除其所有宠物、预约和咨询记录！')) return;
+      try {
+        const response = await fetch(`${API_BASE_URL}/admin/owners/${id}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          showMessage('宠主删除成功！');
+          loadOwners();
+          loadStats();
+        } else {
+          showMessage(data.message, 'error');
+        }
+      } catch (error) {
+        showMessage('网络错误', 'error');
+      }
+    }
+
+    async function loadDoctors() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/admin/doctors`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          const tbody = document.getElementById('doctorsTableBody');
+          tbody.innerHTML = '';
+          data.data.forEach(doctor => {
+            tbody.innerHTML += `
+              <tr>
+                <td>${doctor.id}</td>
+                <td>${doctor.username}</td>
+                <td>${doctor.name || '-'}</td>
+                <td>${doctor.phone || '-'}</td>
+                <td>${doctor.email || '-'}</td>
+                <td>${doctor.specialty || '-'}</td>
+                <td>${formatDate(doctor.createdAt)}</td>
+                <td>
+                  <button class="btn btn-sm btn-danger" onclick="deleteDoctor(${doctor.id})">删除</button>
+                </td>
+              </tr>
+            `;
+          });
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    async function deleteDoctor(id) {
+      if (!confirm('确定要删除这个医生吗？这将同时删除其所有预约和咨询记录！')) return;
+      try {
+        const response = await fetch(`${API_BASE_URL}/admin/doctors/${id}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          showMessage('医生删除成功！');
+          loadDoctors();
+          loadStats();
+        } else {
+          showMessage(data.message, 'error');
+        }
+      } catch (error) {
+        showMessage('网络错误', 'error');
+      }
+    }
+
+    async function loadPets() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/admin/pets`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          const tbody = document.getElementById('petsTableBody');
+          tbody.innerHTML = '';
+          data.data.forEach(pet => {
+            tbody.innerHTML += `
+              <tr>
+                <td>${pet.id}</td>
+                <td>${pet.name}</td>
+                <td>${pet.breed || '-'}</td>
+                <td>${pet.age || '-'}</td>
+                <td>${pet.gender}</td>
+                <td>${pet.vaccineStatus || '-'}</td>
+                <td>${pet.owner?.name || pet.owner?.username || '-'}</td>
+                <td>${formatDate(pet.createdAt)}</td>
+                <td>
+                  <button class="btn btn-sm btn-danger" onclick="deletePet(${pet.id})">删除</button>
+                </td>
+              </tr>
+            `;
+          });
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    async function deletePet(id) {
+      if (!confirm('确定要删除这个宠物吗？')) return;
+      try {
+        const response = await fetch(`${API_BASE_URL}/admin/pets/${id}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          showMessage('宠物删除成功！');
+          loadPets();
+          loadStats();
+        } else {
+          showMessage(data.message, 'error');
+        }
+      } catch (error) {
+        showMessage('网络错误', 'error');
+      }
+    }
+
+    async function loadAppointments() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/admin/appointments`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          const tbody = document.getElementById('appointmentsTableBody');
+          tbody.innerHTML = '';
+          data.data.forEach(apt => {
+            const statusClass = {
+              '待确认': 'bg-warning',
+              '已确认': 'bg-info',
+              '已完成': 'bg-success',
+              '已取消': 'bg-secondary'
+            }[apt.status] || 'bg-secondary';
+            tbody.innerHTML += `
+              <tr>
+                <td>${apt.id}</td>
+                <td>${apt.owner?.name || apt.owner?.username || '-'}</td>
+                <td>${apt.pet?.name || '-'}</td>
+                <td>${apt.doctor?.name || apt.doctor?.username || '-'}</td>
+                <td>${apt.appointmentDate}</td>
+                <td>${apt.appointmentTime}</td>
+                <td><span class="badge ${statusClass}">${apt.status}</span></td>
+              </tr>
+            `;
+          });
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    async function loadConsultations() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/admin/consultations`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success) {
+          const list = document.getElementById('consultationsList');
+          list.innerHTML = '';
+          data.data.forEach(c => {
+            const statusClass = c.status === '已回复' ? 'bg-success' : 'bg-warning';
+            list.innerHTML += `
+              <div class="card mb-3">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                  <span>宠主：${c.owner?.name || c.owner?.username || '-'} | 医生：${c.doctor?.name || c.doctor?.username || '-'} | 宠物：${c.pet?.name || '-'}</span>
+                  <span class="badge ${statusClass}">${c.status}</span>
+                </div>
+                <div class="card-body">
+                  <p><strong>宠主问题：</strong></p>
+                  <p class="text-muted">${c.question}</p>
+                  ${c.answer ? `
+                    <hr>
+                    <p><strong>医生回复：</strong></p>
+                    <p class="text-primary">${c.answer}</p>
+                  ` : '<p class="text-muted"><em>等待医生回复...</em></p>'}
+                  <p class="text-muted small mt-2">咨询时间：${formatDateTime(c.createdAt)}</p>
+                </div>
+              </div>
+            `;
+          });
+          if (data.data.length === 0) {
+            list.innerHTML = '<p class="text-muted text-center">暂无咨询记录</p>';
+          }
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    function showSection(section) {
+      document.querySelectorAll('#dashboardSection, #ownersSection, #doctorsSection, #petsSection, #appointmentsSection, #consultationsSection')
+        .forEach(el => el.style.display = 'none');
+      document.querySelectorAll('.sidebar .nav-link').forEach(el => el.classList.remove('active'));
+      
+      const sectionMap = {
+        'dashboard': 'dashboardSection',
+        'owners': 'ownersSection',
+        'doctors': 'doctorsSection',
+        'pets': 'petsSection',
+        'appointments': 'appointmentsSection',
+        'consultations': 'consultationsSection'
+      };
+      document.getElementById(sectionMap[section]).style.display = 'block';
+      
+      event.target.closest('.nav-link')?.classList.add('active');
+
+      if (section === 'owners') loadOwners();
+      if (section === 'doctors') loadDoctors();
+      if (section === 'pets') loadPets();
+      if (section === 'appointments') loadAppointments();
+      if (section === 'consultations') loadConsultations();
+    }
+
+    function logout() {
+      clearAuth();
+      window.location.href = 'login.html';
+    }
+
+    loadStats();
+  </script>
+</body>
+</html>
